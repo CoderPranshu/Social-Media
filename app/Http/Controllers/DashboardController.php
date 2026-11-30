@@ -89,18 +89,15 @@ class DashboardController extends Controller
             ]);
 
         // ── 5. Top Prediction of the Day ─────────────────────────────────────
-        // "Most liked public prediction posted today", ranked by relational time_likes count.
-        $topOfDay = $this->topPrediction(
-            Carbon::today(),
-            Carbon::today()->endOfDay()
-        );
+        // Most-liked public Daily prediction whose target_date is today,
+        // tie-broken by most recently published (created_at DESC, id DESC).
+        $topOfDay = $this->topDailyPrediction(Carbon::today());
 
         // ── 6. Top Prediction of the Month ───────────────────────────────────
-        // "Most liked public prediction posted this calendar month".
-        $topOfMonth = $this->topPrediction(
-            Carbon::now()->startOfMonth(),
-            Carbon::now()->endOfMonth()
-        );
+        // Most-liked public Monthly prediction whose target_month & target_year
+        // match the current month and year, tie-broken by most recently published.
+        $now = Carbon::now();
+        $topOfMonth = $this->topMonthlyPrediction($now->month, $now->year);
 
         return Inertia::render('dashboard', [
             'userStats'        => $userStats,
@@ -112,17 +109,43 @@ class DashboardController extends Controller
         ]);
     }
 
-    // ── Helper: fetch the most-liked published public post within a date range ──
-    private function topPrediction(Carbon $from, Carbon $to): ?array
+    // ── Helper: top Daily prediction targeting a specific date ────────────────
+    private function topDailyPrediction(Carbon $date): ?array
     {
         $post = TimeCapsule::with(['user', 'images'])
-            ->withCount('likes')   // counts rows in time_likes via the existing relationship
+            ->withCount('likes')
             ->where('status', 'published')
             ->where('visibility', 'public')
-            ->whereBetween('created_at', [$from, $to])
+            ->where('prediction_type', 'daily')
+            ->whereDate('target_date', $date->toDateString())
             ->orderByDesc('likes_count')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->first();
 
+        return $this->formatTopPrediction($post);
+    }
+
+    // ── Helper: top Monthly prediction targeting a specific month and year ────
+    private function topMonthlyPrediction(int $month, int $year): ?array
+    {
+        $post = TimeCapsule::with(['user', 'images'])
+            ->withCount('likes')
+            ->where('status', 'published')
+            ->where('visibility', 'public')
+            ->where('prediction_type', 'monthly')
+            ->where('target_month', $month)
+            ->where('target_year', $year)
+            ->orderByDesc('likes_count')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->first();
+
+        return $this->formatTopPrediction($post);
+    }
+
+    private function formatTopPrediction(?TimeCapsule $post): ?array
+    {
         if (! $post) {
             return null;
         }
@@ -130,15 +153,19 @@ class DashboardController extends Controller
         $imageUrls = $post->allImageUrls();
 
         return [
-            'id'           => $post->id,
-            'post_content' => $post->post_content,
-            'likes_count'  => (int) $post->likes_count,
-            'created_at'   => $post->created_at,
-            'thumbnail'    => $imageUrls[0] ?? null,
+            'id'              => $post->id,
+            'post_content'    => $post->post_content,
+            'prediction_type' => $post->prediction_type,
+            'target_date'     => $post->target_date?->format('Y-m-d'),
+            'target_month'    => $post->target_month,
+            'target_year'     => $post->target_year,
+            'likes_count'     => (int) $post->likes_count,
+            'created_at'      => $post->created_at,
+            'thumbnail'       => $imageUrls[0] ?? null,
             'author' => $post->user ? [
-                'id'         => $post->user->id,
-                'name'       => $post->user->name,
-                'username'   => $post->user->username,
+                'id'          => $post->user->id,
+                'name'        => $post->user->name,
+                'username'    => $post->user->username,
                 'avatar_path' => $post->user->avatar_path
                     ? Storage::disk('public')->url($post->user->avatar_path)
                     : null,

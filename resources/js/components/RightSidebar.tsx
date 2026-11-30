@@ -161,7 +161,7 @@ export const RightSidebar: React.FC = () => {
         prediction={topOfDay}
         label="Top Prediction of the Day"
         icon={<Trophy className="w-4 h-4" />}
-        emptyMessage="No predictions posted today yet. Be the first to share one!"
+        emptyMessage="No daily predictions for today yet. Be the first to share one!"
       />
 
       {/* ── Block 0b: Top Prediction of the Month ────────────────────────── */}
@@ -169,7 +169,7 @@ export const RightSidebar: React.FC = () => {
         prediction={topOfMonth}
         label="Top Prediction of the Month"
         icon={<Star className="w-4 h-4" />}
-        emptyMessage={`No predictions posted in ${new Date().toLocaleString('default', { month: 'long' })} yet.`}
+        emptyMessage={`No monthly predictions for ${new Date().toLocaleString('default', { month: 'long', year: 'numeric' })} yet.`}
       />
 
       {/* ── Block 1: Recent Posts ─────────────────────────────────────────── */}

@@ -11,6 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Inertia\Inertia;
 
 class TimeCapsuleController extends Controller
 {
@@ -31,34 +32,43 @@ class TimeCapsuleController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'post_content' => 'nullable|string|max:5000',
-            'visibility'   => 'nullable|in:public,followers,only_me',
-            'images'       => 'nullable|array|max:10',
-            'images.*'     => 'image|mimes:jpg,jpeg,png,webp,gif|max:10240',
-            'image'        => 'nullable|image|mimes:jpg,jpeg,png,webp|max:5120',
+            'post_content'    => 'nullable|string|max:5000',
+            'visibility'      => 'nullable|in:public,followers,only_me',
+            'prediction_type' => 'nullable|in:daily,monthly',
+            'target_date'     => 'required_if:prediction_type,daily|nullable|date',
+            'target_month'    => 'required_if:prediction_type,monthly|nullable|integer|min:1|max:12',
+            'target_year'     => 'required_if:prediction_type,monthly|nullable|integer|min:2000|max:2100',
+            'images'          => 'nullable|array|max:10',
+            'images.*'        => 'image|mimes:jpg,jpeg,png,webp,gif|max:10240',
+            'image'           => 'nullable|image|mimes:jpg,jpeg,png,webp|max:5120',
         ]);
 
         if (empty($validated['post_content']) && !$request->hasFile('images') && !$request->hasFile('image')) {
             return response()->json(['message' => 'Please write something or upload at least one image.'], 422);
         }
 
+        $predictionType = $validated['prediction_type'] ?? null;
         $userId = $request->user()->id;
 
-        return DB::transaction(function () use ($request, $validated, $userId) {
+        return DB::transaction(function () use ($request, $validated, $userId, $predictionType) {
             $legacyImagePath = null;
             if ($request->hasFile('image')) {
                 $legacyImagePath = $request->file('image')->store('posts', 'public');
             }
 
             $post = TimeCapsule::create([
-                'post_content'   => $validated['post_content'] ?? null,
-                'user_id'        => $userId,
-                'likes'          => '0',
-                'shares'         => '0',
-                'comments_count' => '0',
-                'status'         => 'published',
-                'visibility'     => $validated['visibility'] ?? 'public',
-                'image'          => $legacyImagePath,
+                'post_content'    => $validated['post_content'] ?? null,
+                'user_id'         => $userId,
+                'likes'           => '0',
+                'shares'          => '0',
+                'comments_count'  => '0',
+                'status'          => 'published',
+                'visibility'      => $validated['visibility'] ?? 'public',
+                'prediction_type' => $predictionType,
+                'target_date'     => $predictionType === 'daily' ? $validated['target_date'] : null,
+                'target_month'    => $predictionType === 'monthly' ? (int) $validated['target_month'] : null,
+                'target_year'     => $predictionType === 'monthly' ? (int) $validated['target_year'] : null,
+                'image'           => $legacyImagePath,
             ]);
 
             // Multi-image upload
@@ -198,19 +208,29 @@ class TimeCapsuleController extends Controller
 
     // ─── Single Post ──────────────────────────────────────────────────────────
 
-    public function show(Request $request, TimeCapsule $post): JsonResponse
+    public function show(Request $request, TimeCapsule $post)
     {
         $user   = $request->user();
         $userId = $user->id;
 
         // Privacy authorization check
         if (!$request->user()->can('view', $post)) {
-            return response()->json(['message' => 'This post is private or unavailable.'], 403);
+            if ($request->wantsJson() && !$request->header('X-Inertia')) {
+                return response()->json(['message' => 'This post is private or unavailable.'], 403);
+            }
+            abort(403, 'This post is private or unavailable.');
         }
 
         $loadedPost = $this->baseQuery($userId)->findOrFail($post->id);
+        $postData   = $loadedPost->toFeedArray($userId);
 
-        return response()->json($loadedPost->toFeedArray($userId));
+        if ($request->wantsJson() && !$request->header('X-Inertia')) {
+            return response()->json($postData);
+        }
+
+        return Inertia::render('post-detail', [
+            'post' => $postData,
+        ]);
     }
 
     // ─── Edit a Post ──────────────────────────────────────────────────────────

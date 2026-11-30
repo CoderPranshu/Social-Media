@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { usePage } from '@inertiajs/react';
+import { usePage, router } from '@inertiajs/react';
 import { X, Hash } from 'lucide-react';
 import type { SharedData } from '@/types';
 import type { FeedPost, PaginatedFeed } from '@/types/post';
@@ -86,8 +86,13 @@ export const MiddleFeed: React.FC = () => {
   }, [hasMore, isLoading, page, fetchPage, activeTag]);
 
   // ── State updaters passed into PostCard ───────────────────────────────────
+  const refreshSidebarProps = () => {
+    router.reload({ only: ['topOfDay', 'topOfMonth', 'userStats', 'recentPosts'] });
+  };
+
   const handleLikeToggle = (postId: number, liked: boolean, count: number) => {
     setPosts(prev => prev.map(p => p.id === postId ? { ...p, is_liked: liked, likes_count: count } : p));
+    refreshSidebarProps();
   };
 
   const handleBookmarkToggle = (postId: number, bm: boolean) => {
@@ -96,10 +101,12 @@ export const MiddleFeed: React.FC = () => {
 
   const handleDelete = (postId: number) => {
     setPosts(prev => prev.filter(p => p.id !== postId));
+    refreshSidebarProps();
   };
 
   const handlePostCreated = (post: FeedPost) => {
     setPosts(prev => [post, ...prev]);
+    refreshSidebarProps();
   };
 
   const handlePostUpdated = (updated: FeedPost) => {

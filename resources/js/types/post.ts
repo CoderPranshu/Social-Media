@@ -18,6 +18,10 @@ export interface FeedPost {
   id: number;
   post_content: string | null;
   visibility: 'public' | 'followers' | 'only_me';
+  prediction_type?: 'daily' | 'monthly' | null;
+  target_date?: string | null;
+  target_month?: number | null;
+  target_year?: number | null;
   status: string;
   created_at: string;
   updated_at: string;

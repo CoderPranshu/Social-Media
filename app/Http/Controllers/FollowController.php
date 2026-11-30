@@ -47,21 +47,31 @@ class FollowController extends Controller
     }
 
     /**
-     * Search users for mentions autocomplete or user search.
+     * Search users by name, username (@handle), or numeric user ID.
      */
     public function search(Request $request): JsonResponse
     {
-        $query = trim($request->get('q', ''));
+        $rawQuery = trim($request->get('q', ''));
+        $query    = ltrim($rawQuery, '@');
 
-        if (empty($query)) {
+        if ($query === '') {
             return response()->json([]);
         }
 
-        $users = User::query()
-            ->where('id', '!=', $request->user()->id)
+        $builder = User::query();
+
+        if (!$request->boolean('include_self')) {
+            $builder->where('id', '!=', $request->user()->id);
+        }
+
+        $users = $builder
             ->where(function ($q) use ($query) {
                 $q->where('name', 'like', "%{$query}%")
                   ->orWhere('username', 'like', "%{$query}%");
+
+                if (ctype_digit($query)) {
+                    $q->orWhere('id', (int) $query);
+                }
             })
             ->limit(10)
             ->get(['id', 'name', 'username', 'avatar_path'])

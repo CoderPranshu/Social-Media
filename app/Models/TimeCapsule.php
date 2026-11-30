@@ -15,10 +15,20 @@ class TimeCapsule extends Model
         'comments_count',
         'status',
         'visibility',
+        'prediction_type',
+        'target_date',
+        'target_month',
+        'target_year',
         'date',
         'year',
         'category_id',
         'image',
+    ];
+
+    protected $casts = [
+        'target_date'  => 'date:Y-m-d',
+        'target_month' => 'integer',
+        'target_year'  => 'integer',
     ];
 
     // ─── Relationships ───────────────────────────────────────────────────────
@@ -124,8 +134,12 @@ class TimeCapsule extends Model
         return [
             'id'             => $this->id,
             'post_content'   => $this->post_content,
-            'visibility'     => $this->visibility ?? 'public',
-            'status'         => $this->status,
+            'visibility'      => $this->visibility ?? 'public',
+            'prediction_type' => $this->prediction_type,
+            'target_date'     => $this->target_date?->format('Y-m-d'),
+            'target_month'    => $this->target_month,
+            'target_year'     => $this->target_year,
+            'status'          => $this->status,
             'created_at'     => $this->created_at,
             'updated_at'     => $this->updated_at,
             'likes_count'    => (int) ($this->likes_count ?? $this->likes ?? 0),

@@ -79,8 +79,11 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/posts/{post}/share', [TimeCapsuleController::class, 'share'])
         ->name('posts.share');
 
-    // ── Public User Profiles (by username) ──────────────────────────────────
-    // IMPORTANT: This must be placed BEFORE the /users/{user}/follow, /followers, /following routes
+    // ── Public User Profiles & Search ───────────────────────────────────────
+    // IMPORTANT: /users/search must be placed BEFORE /users/{username}
+    Route::get('/users/search', [FollowController::class, 'search'])
+        ->name('users.search');
+
     Route::get('/users/{username}', [PublicProfileController::class, 'show'])
         ->name('users.profile')
         ->where('username', '[a-zA-Z0-9_.\-]+');
@@ -88,9 +91,6 @@ Route::middleware(['auth'])->group(function () {
     // ── Follows & Mentions ──────────────────────────────────────────────────
     Route::post('/users/{user}/follow', [FollowController::class, 'toggle'])
         ->name('users.follow');
-
-    Route::get('/users/search', [FollowController::class, 'search'])
-        ->name('users.search');
 
     Route::get('/users/{user}/followers', [FollowController::class, 'followers'])
         ->name('users.followers');

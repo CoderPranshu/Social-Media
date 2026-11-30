@@ -1,6 +1,6 @@
 import React, { useState, useRef, ChangeEvent, useEffect } from 'react';
 import {
-  X, Image, Trash2, Globe, Users2, Lock, Check
+  X, Image, Trash2, Globe, Users2, Lock, Check, Calendar
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { apiPost, apiGet } from '@/lib/api';
@@ -47,6 +47,19 @@ const VISIBILITY_LABELS: Record<VisibilityType, string> = {
   only_me:   'Only me',
 };
 
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+function getLocalTodayDate(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export const PostComposer: React.FC<PostComposerProps> = ({
   currentUser, onPostCreated, triggerLabel = '📝 Create a post'
 }) => {
@@ -58,6 +71,12 @@ export const PostComposer: React.FC<PostComposerProps> = ({
   const [files, setFiles]                     = useState<File[]>([]);
   const [isPosting, setIsPosting]             = useState(false);
   const [error, setError]                     = useState<string | null>(null);
+
+  // Prediction type & target period state
+  const [predictionType, setPredictionType]   = useState<'daily' | 'monthly'>('daily');
+  const [targetDate, setTargetDate]           = useState<string>(getLocalTodayDate);
+  const [targetMonth, setTargetMonth]         = useState<number>(() => new Date().getMonth() + 1);
+  const [targetYear, setTargetYear]           = useState<number>(() => new Date().getFullYear());
 
   // Mention autocomplete state
   const [mentionQuery, setMentionQuery]       = useState<string | null>(null);
@@ -162,6 +181,10 @@ export const PostComposer: React.FC<PostComposerProps> = ({
     setPreviews([]);
     setVisibility('public');
     setShowVisMenu(false);
+    setPredictionType('daily');
+    setTargetDate(getLocalTodayDate());
+    setTargetMonth(new Date().getMonth() + 1);
+    setTargetYear(new Date().getFullYear());
     setIsOpen(false);
     setError(null);
     setMentionQuery(null);
@@ -171,6 +194,16 @@ export const PostComposer: React.FC<PostComposerProps> = ({
 
   const handlePost = async () => {
     if (!canPost || isPosting) return;
+
+    if (predictionType === 'daily' && !targetDate) {
+      setError('Please select a target date for your daily prediction.');
+      return;
+    }
+    if (predictionType === 'monthly' && (!targetMonth || !targetYear || targetYear < 2000 || targetYear > 2100)) {
+      setError('Please select a valid target month and year.');
+      return;
+    }
+
     setIsPosting(true);
     setError(null);
 
@@ -178,6 +211,14 @@ export const PostComposer: React.FC<PostComposerProps> = ({
       const form = new FormData();
       form.append('post_content', text);
       form.append('visibility', visibility);
+      form.append('prediction_type', predictionType);
+
+      if (predictionType === 'daily') {
+        form.append('target_date', targetDate);
+      } else {
+        form.append('target_month', String(targetMonth));
+        form.append('target_year', String(targetYear));
+      }
 
       if (files.length === 1) {
         form.append('image', files[0]);
@@ -192,6 +233,10 @@ export const PostComposer: React.FC<PostComposerProps> = ({
       setPreviews([]);
       setVisibility('public');
       setShowVisMenu(false);
+      setPredictionType('daily');
+      setTargetDate(getLocalTodayDate());
+      setTargetMonth(new Date().getMonth() + 1);
+      setTargetYear(new Date().getFullYear());
       setIsOpen(false);
       setMentionQuery(null);
       setMentionSuggestions([]);
@@ -350,6 +395,81 @@ export const PostComposer: React.FC<PostComposerProps> = ({
                     ))}
                   </div>
                 )}
+
+                {/* Prediction Type & Target Period Selector */}
+                <div className="p-3 bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200/80 dark:border-zinc-700/70 rounded-xl space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-zinc-600 dark:text-zinc-300 flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 text-[#b46d23]" />
+                      Prediction Type
+                    </span>
+                    <div className="inline-flex bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setPredictionType('daily')}
+                        className={`px-3 py-1 text-[11px] font-bold rounded-md transition ${
+                          predictionType === 'daily'
+                            ? 'bg-[#b46d23] text-white shadow-xs'
+                            : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+                        }`}
+                      >
+                        Daily
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPredictionType('monthly')}
+                        className={`px-3 py-1 text-[11px] font-bold rounded-md transition ${
+                          predictionType === 'monthly'
+                            ? 'bg-[#b46d23] text-white shadow-xs'
+                            : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+                        }`}
+                      >
+                        Monthly
+                      </button>
+                    </div>
+                  </div>
+
+                  {predictionType === 'daily' ? (
+                    <div className="flex items-center justify-between gap-3">
+                      <label className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 shrink-0">
+                        Target Date
+                      </label>
+                      <input
+                        type="date"
+                        value={targetDate}
+                        onChange={(e) => setTargetDate(e.target.value)}
+                        required
+                        className="flex-1 max-w-[200px] h-8 px-2.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-semibold text-zinc-800 dark:text-zinc-200 outline-none focus:ring-1 focus:ring-[#b46d23] focus:border-[#b46d23]"
+                      />
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 shrink-0">
+                        Target Month
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={targetMonth}
+                          onChange={(e) => setTargetMonth(Number(e.target.value))}
+                          className="h-8 px-2.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-semibold text-zinc-800 dark:text-zinc-200 outline-none focus:ring-1 focus:ring-[#b46d23] focus:border-[#b46d23]"
+                        >
+                          {MONTH_NAMES.map((name, idx) => (
+                            <option key={name} value={idx + 1}>{name}</option>
+                          ))}
+                        </select>
+                        <input
+                          type="number"
+                          min={2000}
+                          max={2100}
+                          value={targetYear}
+                          onChange={(e) => setTargetYear(Number(e.target.value))}
+                          required
+                          className="w-20 h-8 px-2.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-semibold text-zinc-800 dark:text-zinc-200 outline-none focus:ring-1 focus:ring-[#b46d23] focus:border-[#b46d23]"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
 
                 {error && (
                   <p className="text-xs text-red-500 font-medium bg-red-50 dark:bg-red-950/20 border border-red-100 dark:border-red-900/30 rounded-xl px-3 py-2">

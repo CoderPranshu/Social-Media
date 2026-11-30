@@ -1,7 +1,15 @@
 import React, { useState, useRef, useEffect } from 'react';
 // 1. Import Link and usePage from Inertia instead of native browser properties
 import { Link, usePage } from '@inertiajs/react';
-import { Search, Home, Users, Bell, ChevronDown, Menu, X, Settings, LogOut, User } from 'lucide-react';
+import { Search, Home, Users, Bell, ChevronDown, Menu, X, Settings, LogOut, User, Loader2 } from 'lucide-react';
+import { apiGet } from '@/lib/api';
+
+interface SearchUserResult {
+  id: number;
+  name: string;
+  username: string | null;
+  avatar_path: string | null;
+}
 
 interface NavbarProps {
   onSearchChange?: (value: string) => void;
@@ -9,9 +17,14 @@ interface NavbarProps {
 
 export const Navbar: React.FC<NavbarProps> = ({ onSearchChange }) => {
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [searchResults, setSearchResults] = useState<SearchUserResult[]>([]);
+  const [isSearching, setIsSearching] = useState<boolean>(false);
+  const [isSearchOpen, setIsSearchOpen] = useState<boolean>(false);
   const [isProfileDropdownOpen, setIsProfileDropdownOpen] = useState<boolean>(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const desktopSearchRef = useRef<HTMLDivElement>(null);
+  const mobileSearchRef = useRef<HTMLDivElement>(null);
 
   // 2. Use Inertia page hook to track the active URL pathway cleanly
   const { url, props } = usePage<any>();
@@ -27,20 +40,123 @@ export const Navbar: React.FC<NavbarProps> = ({ onSearchChange }) => {
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (dropdownRef.current && !dropdownRef.current.contains(target)) {
         setIsProfileDropdownOpen(false);
+      }
+      const inDesktopSearch = desktopSearchRef.current?.contains(target);
+      const inMobileSearch = mobileSearchRef.current?.contains(target);
+      if (!inDesktopSearch && !inMobileSearch) {
+        setIsSearchOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (!trimmed) {
+      setSearchResults([]);
+      setIsSearching(false);
+      return;
+    }
+
+    setIsSearching(true);
+    const timer = setTimeout(async () => {
+      try {
+        const users = await apiGet<SearchUserResult[]>(
+          `/users/search?q=${encodeURIComponent(trimmed)}&include_self=1`
+        );
+        setSearchResults(users);
+      } catch {
+        setSearchResults([]);
+      } finally {
+        setIsSearching(false);
+      }
+    }, 200);
+
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
     setSearchQuery(value);
+    setIsSearchOpen(value.trim().length > 0);
     if (onSearchChange) {
       onSearchChange(value);
     }
+  };
+
+  const clearSearch = () => {
+    setSearchQuery('');
+    setSearchResults([]);
+    setIsSearchOpen(false);
+    if (onSearchChange) {
+      onSearchChange('');
+    }
+  };
+
+  const renderSearchDropdown = () => {
+    if (!isSearchOpen || !searchQuery.trim()) return null;
+
+    return (
+      <div className="absolute left-0 right-0 top-full mt-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl shadow-xl z-50 overflow-hidden max-h-80 overflow-y-auto">
+        {isSearching ? (
+          <div className="flex items-center justify-center gap-2 py-4 text-xs text-zinc-400 font-medium">
+            <Loader2 className="w-4 h-4 animate-spin text-[#b46d23]" />
+            <span>Searching users...</span>
+          </div>
+        ) : searchResults.length === 0 ? (
+          <div className="py-4 px-3 text-center text-xs text-zinc-400 font-medium">
+            No users found for "{searchQuery.trim()}"
+          </div>
+        ) : (
+          <div className="py-1">
+            {searchResults.map((u) => {
+              const profileHref = u.username
+                ? `/users/${u.username}`
+                : user?.id === u.id
+                  ? '/profile'
+                  : null;
+
+              const rowContent = (
+                <div className="flex items-center gap-3 px-3 py-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-800/70 transition-colors">
+                  <div className="w-9 h-9 rounded-full overflow-hidden bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-xs font-bold text-zinc-600 dark:text-zinc-300 shrink-0">
+                    {u.avatar_path ? (
+                      <img src={u.avatar_path} alt={u.name} className="w-full h-full object-cover" />
+                    ) : (
+                      <span>{u.name.slice(0, 2).toUpperCase()}</span>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1 text-left">
+                    <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100 truncate">{u.name}</p>
+                    <p className="text-[11px] text-zinc-400 truncate">
+                      {u.username ? `@${u.username}` : `ID #${u.id}`}
+                    </p>
+                  </div>
+                </div>
+              );
+
+              return profileHref ? (
+                <Link
+                  key={u.id}
+                  href={profileHref}
+                  onClick={() => setIsSearchOpen(false)}
+                  className="block no-underline"
+                >
+                  {rowContent}
+                </Link>
+              ) : (
+                <div key={u.id} className="opacity-70 cursor-default">
+                  {rowContent}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -58,15 +174,28 @@ export const Navbar: React.FC<NavbarProps> = ({ onSearchChange }) => {
             <span className="text-zinc-950 dark:text-white font-extrabold tracking-tight text-base">PredictionHub</span>
           </Link>
 
-          <div className="relative flex-1 max-w-xs">
-            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <div className="relative flex-1 max-w-xs" ref={desktopSearchRef}>
+            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
-              placeholder="Search predictions, topics, people..."
+              placeholder="Search users by name or @username..."
               value={searchQuery}
               onChange={handleSearchChange}
-              className="w-full h-9 pl-9 pr-4 bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700/80 rounded-xl text-xs font-medium text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 outline-none transition-all duration-150 focus:bg-white dark:focus:bg-zinc-800 focus:ring-1 focus:ring-[#b46d23] focus:border-[#b46d23]"
+              onFocus={() => { if (searchQuery.trim()) setIsSearchOpen(true); }}
+              onKeyDown={(e) => { if (e.key === 'Escape') setIsSearchOpen(false); }}
+              className="w-full h-9 pl-9 pr-8 bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700/80 rounded-xl text-xs font-medium text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 outline-none transition-all duration-150 focus:bg-white dark:focus:bg-zinc-800 focus:ring-1 focus:ring-[#b46d23] focus:border-[#b46d23]"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={clearSearch}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 bg-transparent border-none p-0 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {renderSearchDropdown()}
           </div>
         </div>
 
@@ -153,15 +282,28 @@ export const Navbar: React.FC<NavbarProps> = ({ onSearchChange }) => {
         </button>
 
         {/* Center Search Input */}
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+        <div className="relative flex-1" ref={mobileSearchRef}>
+          <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
-            placeholder="Search"
+            placeholder="Search name or @username..."
             value={searchQuery}
             onChange={handleSearchChange}
-            className="w-full h-9 pl-9 pr-4 bg-zinc-100 dark:bg-zinc-800 border-none rounded-md text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-500 outline-none"
+            onFocus={() => { if (searchQuery.trim()) setIsSearchOpen(true); }}
+            onKeyDown={(e) => { if (e.key === 'Escape') setIsSearchOpen(false); }}
+            className="w-full h-9 pl-9 pr-8 bg-zinc-100 dark:bg-zinc-800 border-none rounded-md text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-500 outline-none"
           />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={clearSearch}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 bg-transparent border-none p-0 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+          {renderSearchDropdown()}
         </div>
 
         {/* Far Right Trigger */}
