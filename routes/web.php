@@ -116,14 +116,16 @@ Route::middleware(['auth'])->group(function () {
 
 });
 
+// Route::get('/profile', function () {
+//     return Inertia::render('profile');
+// })->name('profile');
+
 
 Route::get('/notification', function () {
     return Inertia::render('notification');
 })->name('notification');
 
-// Route::get('/profile', function () {
-//     return Inertia::render('profile');
-// })->name('profile');
+
 
 Route::get('/about', function () {
     return Inertia::render('about');
